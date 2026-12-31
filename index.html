@@ -1,192 +1,44 @@
-<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Patang Baazi 3D</title>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AR floor plan</title>
+<script src="https://cdn.jsdelivr.net/npm/aframe@1.5.0/dist/aframe-v1.5.0.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
 <style>
-*{box-sizing:border-box;margin:0;padding:0;user-select:none;-webkit-user-select:none}
-body{overflow:hidden;font:15px system-ui,sans-serif;color:#fff;background:#123;touch-action:none}
-canvas{display:block}
-button,select,label.b{font:600 14px system-ui;border:2px solid #ffd23f;background:#0b4f5ce6;color:#fff;border-radius:10px;padding:9px 12px}
-button.on{background:#e0266e}
-#menu{position:fixed;inset:0;overflow:auto;padding:16px;text-align:center;background:linear-gradient(#08303acc,#08303a55)}
-h1{font:italic 900 34px Georgia,serif;color:#ffd23f;text-shadow:3px 3px #e0266e}
-.r{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:8px 0}
-#hud{position:fixed;left:8px;top:8px;right:8px;text-shadow:0 1px 3px #000;display:none;pointer-events:none}
-#pause{position:fixed;right:8px;top:52px;display:none}
-#pad{position:fixed;left:8px;right:8px;bottom:calc(10px + env(safe-area-inset-bottom));display:none;justify-content:space-between}
-#pad{align-items:flex-end}#pad button{width:64px;height:54px;touch-action:none;padding:4px}.dp{display:grid;grid-template-columns:repeat(3,64px);gap:4px}.rl{display:flex;flex-direction:column;gap:4px}#pad .rl button{width:92px}
-#msg{position:fixed;top:30%;width:100%;text-align:center;font:900 30px Georgia;text-shadow:2px 2px #e0266e;pointer-events:none}
-</style></head><body>
-<div id="hud"></div><button id="pause">Menu</button><div id="msg">Loading…</div>
-<div id="pad"><div class="dp"><button data-k="w" style="grid-area:1/2">Up</button><button data-k="ArrowLeft" style="grid-area:2/1">Left</button><button data-k="s" style="grid-area:2/2">Down</button><button data-k="ArrowRight" style="grid-area:2/3">Right</button></div><div class="rl"><button data-k="ArrowUp">Dheel (release)</button><button data-k="ArrowDown">Khench (reel)</button></div></div>
-<button id="go" style="display:none;position:fixed;left:50%;top:55%;transform:translateX(-50%);font-size:20px;background:#e0266e"></button>
-<div id="menu">
-<h1>Patang Baazi 3D</h1><p>Apni Patang, Apna Shehar, Apni Baazi!</p><p id="stat"></p>
-<div class="r" id="chars"></div><div class="r"><select id="level"></select><select id="kite"></select><select id="gfx"><option value="1">Low graphics</option><option value="2" selected>Medium graphics</option><option value="3">High graphics</option></select></div>
-<div class="r"><button id="career">Play kite battle</button><button id="free">Free flight</button></div>
-<div class="r"><label class="b">Add your music<input id="file" type="file" accept="audio/*" multiple hidden></label><button id="play">Play / pause</button><button id="next">Next track</button><button id="mute">Mute all</button></div>
-<div class="r">Music volume <input id="vol" type="range" max="1" step=".05" value=".5"></div>
-<p>Left, Right, Up, Down buttons move the kite (keyboard: arrows left/right, W/S). Dheel and Khench release and reel (arrows up/down). In a pech, cross the rival kite, then hold Dheel or Khench to fill the meter. Too much tension snaps your string.</p>
-</div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+body{margin:0;overflow:hidden}
+#tip{position:fixed;left:16px;right:16px;bottom:24px;z-index:9;background:#12372A;color:#fff;font:16px sans-serif;padding:12px;border-radius:8px;text-align:center}
+</style>
+</head>
+<body>
+<div id="tip">Camera ko brochure par rakhein</div>
+<a-scene mindar-image="imageTargetSrc: ./targets.mind;" vr-mode-ui="enabled: false" device-orientation-permission-ui="enabled: false">
+<a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
+<a-entity id="target" mindar-image-target="targetIndex: 0">
+<a-entity id="house" scale="1 1 0.01"></a-entity>
+</a-entity>
+</a-scene>
 <script>
-const $=id=>document.getElementById(id);
-if(!window.THREE){$('msg').textContent='3D engine failed to load. Check your internet and reload.';throw 0}
-let R;try{R=new THREE.WebGLRenderer({antialias:true})}catch(e){$('msg').textContent='This browser does not support WebGL.';throw e}
-$('msg').textContent='';document.body.prepend(R.domElement);
-const LV=['Korangi','Landhi','Shah Faisal Colony','Malir','Defence','Saddar','Tariq Road','Liaquatabad','Nazimabad','Karachi Grand Championship'];
-const SKY=[0x7ec8ee,0xf5b971,0x9fd6e8,0xa8dcb5,0x6fb8f0,0xc9c3d6,0xf08f6a,0xe8c98a,0x8aa6e0,0x35306b];
-const KT=[['Small patang',1,1.25,0xe0266e,1],['Medium patang',1.35,1.05,0x19a974,2],['Gudda',1.8,.9,0xffd23f,4],['Large tukkal',2.3,.75,0x7b3fe4,7]];
-const CH=['Boy','Girl','Uncle','Aunty'];
-let S={xp:0,coins:0,open:1,stars:[],ch:0,day:''};try{Object.assign(S,JSON.parse(localStorage.pb3d||'{}'))}catch(e){}
-const save=()=>{try{localStorage.pb3d=JSON.stringify(S)}catch(e){}};
-const today=new Date().toDateString();if(S.day!==today){S.day=today;S.coins+=50;save()}
-
-const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(65,1,.1,900);
-const hemi=new THREE.HemisphereLight(0xffffff,0x665544,.75),sun=new THREE.DirectionalLight(0xfff1d0,.8);
-sun.position.set(20,40,15);sun.castShadow=true;Object.assign(sun.shadow.camera,{left:-20,right:20,top:20,bottom:-20});scene.add(hemi,sun);
-const M=c=>new THREE.MeshStandardMaterial({color:c,roughness:.8});
-function mesh(g,c,x,y,z,p){const m=new THREE.Mesh(g,M(c));m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;p.add(m);return m}
-const box=(w,h,d,c,x,y,z,p)=>mesh(new THREE.BoxGeometry(w,h,d),c,x,y,z,p);
-const cyl=(a,b,h,c,x,y,z,p)=>mesh(new THREE.CylinderGeometry(a,b,h,10),c,x,y,z,p);
-const ball=(r,c,x,y,z,p)=>mesh(new THREE.SphereGeometry(r,14,10),c,x,y,z,p);
-const pick=a=>a[Math.random()*a.length|0];
-const SKIN=[0xc68e65,0xa9714b,0xd8a47f,0x8d5a3b],DRESS=[0xf1ede2,0x1f6f8b,0xb23a48,0x2e7d4f,0x5b4b8a,0xd9902f,0x33333d];
-// kind: 0 boy, 1 girl, 2 uncle, 3 aunty
-function person(kind,dress,skin){
- const g=new THREE.Group(),fem=kind%2,hair=kind>1&&Math.random()<.4?0x777777:0x17100c;
- [-.13,.13].forEach(x=>{cyl(.1,.07,.8,fem?dress:0xe8e4da,x,.4,0,g);box(.14,.08,.28,0x3a2418,x,.04,-.05,g)});
- cyl(.24,fem?.42:.34,.95,dress,0,1.15,0,g);
- if(kind==0||kind==2)cyl(.255,.29,.55,0x3b2b23,0,1.34,0,g);
- cyl(.08,.08,.12,skin,0,1.67,0,g);ball(.2,skin,0,1.87,0,g).scale.y=1.15;
- ball(.212,hair,0,1.93,.04,g).scale.set(1,1,.95);
- [-.07,.07].forEach(x=>{ball(.03,0xffffff,x,1.89,-.18,g);ball(.016,0x1a0d05,x,1.89,-.208,g)});
- cyl(.02,.035,.09,skin,0,1.83,-.2,g);box(.08,.018,.02,0x8a3b3b,0,1.76,-.19,g);
- if(kind==2)box(.15,.035,.04,hair,0,1.79,-.195,g);
- if(fem){const d=pick([0xf4c542,0xe0266e,0x2bb3a3,0xffffff]);ball(.235,d,0,1.94,.08,g);box(.46,.95,.07,d,0,1.3,.27,g)}
- g.arms=[-1,1].map(s=>{const a=new THREE.Group();a.position.set(s*.28,1.52,0);cyl(.085,.06,.6,dress,0,-.3,0,a);ball(.065,skin,0,-.65,0,a);a.rotation.set(1.1,0,-s*.25);g.add(a);return a});
- if(kind<2&&Math.random()<.35)g.scale.setScalar(.72);
- return g}
-
-const world=new THREE.Group();scene.add(world);let crowd=[],me,clouds=[];
-function build(n){
- world.clear();crowd=[];clouds=[];
- scene.background=new THREE.Color(SKY[n]);scene.fog=new THREE.Fog(SKY[n],90,320);
- hemi.intensity=n==9?.45:.75;
- const walls=[0xd8b48a,0xc9856b,0xe6d3b1,0x9db4a8,0xcfa0a0,0xb9b4aa];
- box(600,1,600,0x8b7d6b,0,-.5,0,world);
- box(16,9,12,walls[n%6],0,4.5,0,world);
- [[0,-6,16,.4],[0,6,16,.4],[-8,0,.4,12],[8,0,.4,12]].forEach(w=>box(w[2],.7,w[3],0xb5654a,w[0],9.35,w[1],world));
- cyl(1,1,1.6,0x222222,-6,10.3,4,world);cyl(1,1,1.6,0x2a5fb0,6,10.3,4,world);
- for(let i=0;i<30;i++)box(.35,.5,.04,pick([0xe0266e,0xffd23f,0x19a974]),-7.6+i*.52,10.6-Math.sin(i/30*Math.PI)*.5,5.8,world);
- const tall=[6,5,7,5,8,18,13,8,9,15][n];
- for(let i=0;i<110;i++){
-  const x=(Math.random()-.5)*220,z=-Math.random()*200+40;if(Math.abs(x)<14&&Math.abs(z)<16)continue;
-  const h=3+Math.random()*tall,w=5+Math.random()*6,c=walls[(n+(Math.random()*3|0))%6];
-  box(w,h,w,c,x,h/2,z,world);cyl(.7,.7,1,0x222222,x,h+.5,z,world);
-  if(n==4||n==3)ball(1.6,0x2f7a3a,x+w,2,z,world);
-  if(n==6||n==5)box(w*.8,.8,.2,pick([0xe0266e,0x19a974,0xffd23f]),x,h*.5,z+w/2+.1,world);
- }
- for(let i=0;i<14;i++){const c=new THREE.Group();for(let j=0;j<4;j++)ball(3+Math.random()*3,0xffffff,j*4,Math.random()*2,0,c).castShadow=false;c.position.set(Math.random()*300-150,45+Math.random()*40,-150-Math.random()*80);world.add(c);clouds.push(c)}
- for(let i=0;i<10;i++){const p=person(i%4,pick(DRESS),pick(SKIN));p.position.set((i<5?-1:1)*(2.6+(i%5)*1.1),9,-1+Math.random()*5);p.rotation.y=(Math.random()-.5)*.6;world.add(p);crowd.push(p)}
- me=person(S.ch,[0xf1ede2,0xd81b60,0x1f6f8b,0x2e7d4f][S.ch],SKIN[0]);me.scale.setScalar(1);me.position.set(0,9,1);world.add(me)}
-
-function kite(c,s){const g=new THREE.Group(),sh=(pts,col,z)=>{const p=new THREE.Shape();p.moveTo(...pts[0]);pts.slice(1).forEach(q=>p.lineTo(...q));const m=new THREE.Mesh(new THREE.ShapeGeometry(p),new THREE.MeshBasicMaterial({color:col,side:2}));m.position.z=z;g.add(m)};
- sh([[0,1],[.9,0],[0,-1],[-.9,0]],c,0);sh([[0,1],[.45,.5],[0,0],[-.45,.5]],0xffffff,.01);sh([[0,-.7],[.45,-1.4],[-.45,-1.4]],0x0b4f5c,.02);
- g.scale.setScalar(s);scene.add(g);return g}
-const line=()=>{const l=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:0xffffff}));l.frustumCulled=false;scene.add(l);return l};
-
-let AC,out,wind,muted=false;
-function audio(){if(AC){AC.resume();return}AC=new(window.AudioContext||window.webkitAudioContext)();out=AC.createGain();out.connect(AC.destination);
- const b=AC.createBuffer(1,AC.sampleRate*2,AC.sampleRate),d=b.getChannelData(0);d.forEach((_,i)=>d[i]=Math.random()*2-1);AC.noise=b;
- const n=AC.createBufferSource(),f=AC.createBiquadFilter();wind=AC.createGain();n.buffer=b;n.loop=true;f.frequency.value=500;wind.gain.value=0;n.connect(f).connect(wind).connect(out);n.start()}
-function burst(freq,dur,vol){if(!AC)return;const n=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain(),t=AC.currentTime;n.buffer=AC.noise;f.type='bandpass';f.frequency.value=freq;g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);n.connect(f).connect(g).connect(out);n.start(t);n.stop(t+dur)}
-function shout(t){if(!muted&&window.speechSynthesis){const u=new SpeechSynthesisUtterance(t);u.pitch=1.4;speechSynthesis.speak(u)}}
-const music=new Audio();let tracks=[],ti=0;music.volume=.5;music.onended=()=>nextTrack();
-function nextTrack(){if(!tracks.length)return;ti=(ti+1)%tracks.length;music.src=tracks[ti];music.play()}
-$('file').onchange=e=>{tracks=[...e.target.files].map(f=>URL.createObjectURL(f));ti=0;if(tracks[0]){music.src=tracks[0];music.play()}};
-$('play').onclick=()=>{if(!tracks.length)return alert('Add a licensed audio file first.');music.paused?music.play():music.pause()};
-$('next').onclick=nextTrack;$('vol').oninput=e=>music.volume=+e.target.value;
-$('mute').onclick=e=>{muted=music.muted=!muted;audio();out.gain.value=muted?0:1;e.target.classList.toggle('on',muted)};
-
-// AdMob: works only inside the Android app (Capacitor). Replace with your ad unit ID and set test:false only for release.
-const AD={interstitial:'ca-app-pub-3940256099942544/1033173712',test:true};
-const adm=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.AdMob;
-const adReady=adm?adm.initialize().catch(()=>{}):null;
-async function showAd(){if(!adm)return;try{await adReady;await adm.prepareInterstitial({adId:AD.interstitial,isTesting:AD.test});await adm.showInterstitial()}catch(e){}}
-oncontextmenu=e=>e.preventDefault();
-const keys={};
-const kn=e=>e.key.length>1?e.key:e.key.toLowerCase();onkeydown=e=>keys[kn(e)]=true;onkeyup=e=>keys[kn(e)]=false;
-document.querySelectorAll('[data-k]').forEach(b=>{b.onpointerdown=()=>keys[b.dataset.k]=true;b.onpointerup=b.onpointerleave=b.onpointercancel=()=>keys[b.dataset.k]=false});
-
-function menu(){
- G=null;clear();$('go').style.display='none';$('msg').textContent='';$('menu').style.display='block';['hud','pad','pause'].forEach(i=>$(i).style.display='none');
- $('stat').textContent=`XP ${S.xp}, coins ${S.coins}, stars ${S.stars.reduce((a,b)=>a+(b||0),0)} of 30`;
- $('chars').innerHTML='';CH.forEach((c,i)=>{const b=document.createElement('button');b.textContent=c;b.className=i==S.ch?'on':'';b.onclick=()=>{S.ch=i;save();build(+$('level').value);menu()};$('chars').append(b)});
- const lv=$('level').value;
- $('level').innerHTML=LV.map((l,i)=>`<option value="${i}" ${i<S.open?'':'disabled'}>${i+1}. ${l}${i<S.open?'':' (locked)'}</option>`).join('');
- $('level').value=lv!==''&&lv<S.open?lv:S.open-1;
- $('kite').innerHTML=KT.map((k,i)=>`<option value="${i}" ${S.open>=k[4]?'':'disabled'}>${k[0]}${S.open>=k[4]?'':' (level '+k[4]+')'}</option>`).join('');
- build(+$('level').value)}
-$('level').onchange=e=>build(+e.target.value);
-$('gfx').onchange=size;
-function size(){const q=+$('gfx').value;R.setPixelRatio(Math.min(devicePixelRatio,[.8,1.3,2][q-1]));R.shadowMap.enabled=q>1;R.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.fov=cam.aspect<1?80:62;cam.updateProjectionMatrix();scene.traverse(o=>o.material&&(o.material.needsUpdate=true))}
-onresize=size;
-
-let G=null,objs=[];
-function clear(){objs.forEach(o=>scene.remove(o));objs=[]}
-function start(battle){
- audio();const n=+$('level').value,k=KT[+$('kite').value];build(n);clear();
- G={n,k,battle,x:-6,h:0,len:25,ten:30,m:0,t:0,score:0,cheer:0,over:false};
- G.a=kite(k[3],k[1]);G.al=line();objs=[G.a,G.al];
- if(battle){G.e=kite(0x111111+((n*0x2f5577)%0xdddddd),1.3);G.el=line();G.e.position.set(16,30,-19);objs.push(G.e,G.el)}
- $('menu').style.display='none';$('hud').style.display=$('pause').style.display='block';$('pad').style.display='flex';$('msg').textContent=''}
-$('career').onclick=()=>start(true);$('free').onclick=()=>start(false);$('pause').onclick=menu;
-
-function finish(win,why){
- G.over=true;G.cheer=win?5:1;let text=why;
- G.fall=win?G.e:G.a;(win?G.el:G.al).visible=false;
- if(win){const s=G.t<25?3:G.t<45?2:1;S.stars[G.n]=Math.max(S.stars[G.n]||0,s);S.xp+=100+G.n*25;S.coins+=40+G.n*10;S.open=Math.max(S.open,Math.min(10,G.n+2));save();text=`Bo-Kata! ${'★'.repeat(s)}`;shout('Bo Kata!');for(let i=0;i<12;i++)setTimeout(()=>burst(700+Math.random()*1500,.5,.25),i*130)}
- else{burst(200,1,.5);shout('Oh no!')}
- $('msg').innerHTML=text;
- const g=G;setTimeout(async()=>{if(G!==g)return;$('pad').style.display='none';for(const k in keys)keys[k]=false;
-  if(g.battle)await showAd();if(G!==g)return;
-  const up=win&&g.n<9,b=$('go');b.textContent=up?'Next level':'Play again';b.style.display='block';
-  b.onclick=()=>{const kv=$('kite').value;menu();$('level').value=up?g.n+1:g.n;$('kite').value=kv;start(g.battle)}},3500)}
-
-const tmp=new THREE.Vector3();let last=0,flap=0;
-function loop(now){
- requestAnimationFrame(loop);const dt=Math.min((now-last)/1000||0,.05),t=now/1000;last=now;
- clouds.forEach(c=>{c.position.x+=dt*2;if(c.position.x>170)c.position.x=-170});
- const cheer=G&&G.cheer>0;if(cheer)G.cheer-=dt;
- crowd.forEach((p,i)=>{p.position.y=9+(cheer?Math.abs(Math.sin(t*7+i))*.4:0);p.arms.forEach(a=>a.rotation.x=cheer?2.8+Math.sin(t*9+i)*.3:.2+Math.sin(t+i)*.1)});
- if(!G){cam.position.set(Math.sin(t*.15)*3,12,9);cam.lookAt(0,11,-2);R.render(scene,cam);return}
- const W=Math.sin(t*.23)*(1.5+G.n*.35),power=8+G.n+Math.sin(t*.7)*3;
- if(wind)wind.gain.value=G.over?.03:.04+power*.006;
- if(!G.over){
-  G.t+=dt;const up=keys.ArrowUp,dn=keys.ArrowDown,dir=(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0);
-  G.x+=(dir*9*G.k[2]+W)*dt;G.x=Math.max(-22,Math.min(22,G.x));
-  G.len=Math.max(12,Math.min(50,G.len+(up?8:0)*dt-(dn?8:0)*dt));
-  G.h=Math.max(-10,Math.min(12,G.h+((keys.w?1:0)-(keys.s?1:0))*9*G.k[2]*dt));
-  const goal=(keys.w?6:0)+22+power*G.k[1]+(dn?28:0)-(up?20:0)+Math.abs(dir)*8;
-  G.ten+=(goal-G.ten)*dt*1.5;
-  flap-=dt;if(flap<0){flap=.12+Math.random()*.2;burst(1800/G.k[1],.07,.05);if(up||dn)burst(3200,.1,.08)}
-  if(G.ten>95)finish(false,'Your string snapped')}
- const y=Math.max(12,10+G.len*.6+G.h)+(keys.ArrowDown?1.5:0),z=-G.len*.75;
- if(G.fall!==G.a){ G.a.position.set(G.x+Math.sin(t*3)*.3*G.k[2],y+Math.sin(t*2.2)*.5,z);G.a.rotation.z=-(keys.ArrowRight?.4:0)+(keys.ArrowLeft?.4:0)+Math.sin(t*4)*.07;}
- const f=G.fall;if(f){f.position.y=Math.max(.5,f.position.y-6*dt);f.position.x+=Math.sin(t*3)*5*dt;if(f.position.y>.5){f.rotation.z+=3*dt;f.rotation.x=Math.sin(t*4)*.8}}
- me.arms.forEach((a,i)=>a.rotation.x=1.7+Math.sin(t*(keys.ArrowDown?12:2)+i*3)*(keys.ArrowDown?.35:.05));
- const hand=tmp.set(0,10.35,.4);G.al.geometry.setFromPoints([hand,G.a.position]);
- let status='Free flight';
- if(G.battle){
-  if(!G.over){const d=G.a.position.clone().sub(G.e.position),L=d.length();if(L>2)G.e.position.addScaledVector(d,Math.min(1,(4+G.n*.5)*dt/L));G.e.position.x+=Math.sin(t*2.3)*2*dt}
-  G.el.geometry.setFromPoints([new THREE.Vector3(14,9,-2),G.e.position]);
-  const touch=G.a.position.distanceTo(G.e.position)<6;
-  status=touch?'Pech! Hold Dheel or Khench':'Steer into the rival kite';
-  if(touch&&!G.over){G.m+=((keys.ArrowUp||keys.ArrowDown)?.34:0)*dt-(.1+G.n*.018)*dt;G.score+=Math.round(dt*100);
-   if(Math.random()<dt*9)burst(4000,.08,.15);
-   if(G.m>=1)finish(true);else if(G.m<=-1)finish(false,'The rival cut your kite')}}
- $('hud').innerHTML=`<b>${LV[G.n]}</b><br>Wind ${W<0?'←':'→'} ${power.toFixed(0)} km/h, height ${(y-10).toFixed(0)} m<br>Tension <meter max="100" high="75" value="${G.ten}"></meter> Score ${G.score}<br>${G.battle?'Pech <meter min="-1" max="1" low="0" optimum="1" value="'+G.m+'"></meter> ':''}${status}`;
- cam.position.set(G.x*.12,12.6,7.5);cam.lookAt(G.x*.45,((G.fall===G.a?G.a.position.y:y)+11)/2,z*.55);
- R.render(scene,cam)}
-size();menu();requestAnimationFrame(loop);
-</script></body></html>
+const rooms=[["Lounge",80,280,560,700,"#F6E3B4"],["Kitchen",560,280,920,560,"#CFE6DA"],["Bath",560,560,920,700,"#CADCEF"],["Bedroom 1",80,700,500,1120,"#EFD2CB"],["Bedroom 2",500,700,920,1120,"#DCD3EC"]];
+const X=p=>(p-500)/1000, Y=p=>(700-p)/1000;
+let s="";
+for(const [n,a,b,c,d,col] of rooms){
+  const x=X((a+c)/2), y=Y((b+d)/2);
+  s+=`<a-plane position="${x} ${y} 0.002" width="${(c-a)/1000}" height="${(d-b)/1000}" color="${col}"></a-plane>`;
+  s+=`<a-text value="${n}" align="center" color="#111" width="0.9" position="${x} ${y} 0.14"></a-text>`;
+  for(const [p,q,r,t] of [[a,b,c,b],[a,d,c,d],[a,b,a,d],[c,b,c,d]]){
+    s+=`<a-box position="${X((p+r)/2)} ${Y((q+t)/2)} 0.06" width="${(r-p)/1000+0.012}" height="${(t-q)/1000+0.012}" depth="0.12" color="#F4F1EC"></a-box>`;
+  }
+}
+const house=document.querySelector("#house"), target=document.querySelector("#target"), tip=document.querySelector("#tip");
+house.innerHTML=s;
+target.addEventListener("targetFound",()=>{
+  tip.hidden=true;
+  house.removeAttribute("animation");
+  house.setAttribute("animation","property: scale; from: 1 1 0.01; to: 1 1 1; dur: 1500");
+});
+target.addEventListener("targetLost",()=>{tip.hidden=false});
+</script>
+</body>
+</html>
