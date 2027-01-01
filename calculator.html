@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Payment plan calculator</title>
+<style>
+:root{box-sizing:border-box;--bg:#fff;--fg:#12372A;--box:#EEF2F0;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0f1a16;--fg:#eef5f1;--box:#1c2b25;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0f1a16;--fg:#eef5f1;--box:#1c2b25;color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 sans-serif}
+main{max-width:440px;margin:auto;padding:16px}
+label{display:block;margin:12px 0 4px;font-weight:600}
+input,button{box-sizing:border-box;width:100%;min-height:48px;border-radius:8px;font:600 18px sans-serif}
+input{border:1px solid #8aa398;background:var(--bg);color:var(--fg);padding:8px 12px}
+button{border:0;background:#12603F;color:#fff;margin-top:12px}
+#out{background:var(--box);border-radius:10px;padding:16px;margin-top:16px}
+#m{font-size:32px;font-weight:800;display:block}
+</style></head><body><main>
+<h1>Payment plan calculator</h1>
+<label for="p">Total price (Rs)</label><input id="p" type="number" inputmode="numeric" min="0" value="5000000">
+<label for="b">Booking / down payment (Rs)</label><input id="b" type="number" inputmode="numeric" min="0" value="1000000">
+<label for="k">Possession par raqam (Rs)</label><input id="k" type="number" inputmode="numeric" min="0" value="1000000">
+<label for="n">Kitne mahine</label><input id="n" type="number" inputmode="numeric" min="1" value="36">
+<div style="display:flex;gap:8px"><button id="ok" type="button">OK (hisab karein)</button><button id="c" type="button" style="background:#8a3030">Clear</button></div>
+<div id="out" aria-live="polite">Monthly qist<span id="m"></span><span id="t"></span></div>
+<button id="w" type="button">WhatsApp par bhejein</button>
+<p>Sample hisab hai. Asli raqam aur shartein builder se confirm karein.</p>
+</main><script>
+const $=i=>document.getElementById(i),rs=v=>"Rs "+Math.round(v).toLocaleString("en-PK");
+let msg="";
+function calc(){
+const p=+$("p").value,b=+$("b").value,k=+$("k").value,n=Math.floor(+$("n").value),rest=p-b-k;
+const ok=p>0&&b>=0&&k>=0&&rest>=0&&n>=1;
+$("m").textContent=ok?rs(rest/n):"—";
+$("t").textContent=ok?"Qiston mein kul: "+rs(rest)+" ("+n+" mahine)":"Raqam check karein: booking aur possession price se zyada na hon.";
+if(ok&&rest===0)$("t").textContent="Booking aur possession se poori price ada ho gayi, is liye qist 0 hai. In mein se koi raqam kam karein.";
+$("w").disabled=!ok;
+msg=ok?"Payment plan\nPrice: "+rs(p)+"\nBooking: "+rs(b)+"\nMonthly: "+rs(rest/n)+" x "+n+"\nPossession: "+rs(k):"";
+}
+document.querySelectorAll("input").forEach(e=>e.oninput=calc);
+$("ok").onclick=()=>{document.activeElement.blur();calc();$("out").scrollIntoView({behavior:"smooth",block:"center"})};
+$("c").onclick=()=>{document.querySelectorAll("input").forEach(e=>e.value="");calc();$("t").textContent="Nayi raqam likhein.";$("p").focus()};
+$("w").onclick=()=>window.open("https://wa.me/?text="+encodeURIComponent(msg),"_blank");
+calc();
+</script></body></html>
